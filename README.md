@@ -163,6 +163,13 @@ two. A few things are worth knowing about before you rely on it:
   (`InstallAllUsers=1`). Reasonable default, but know that it'll trigger a UAC
   prompt every time even if Python's already installed for the current user
   only.
+- **This code must be built with MinGW-w64 (`g++`), not MSVC (`cl.exe`).**
+  Compiling with MSVC produces a binary where the Tasks tab dropdowns/expand
+  behavior breaks. Root cause hasn't been tracked down (likely a genuine
+  undefined-behavior spot in the custom-draw/listview code that the two
+  compilers just handle differently) — but until it's found and fixed, build
+  with the `g++` command in [Building it yourself](#building-it-yourself),
+  not `build.bat`/`cl.exe`. The release workflow already does this correctly.
 
 None of the above cause crashes in normal use — they're correctness/UX rough
 edges, not stability problems.

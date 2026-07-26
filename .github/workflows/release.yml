@@ -1,9 +1,16 @@
 name: Build and release
 
 # Runs whenever you push a tag like "v1.0" or "v1.1-beta".
-# Builds both flavors of KATO with the real MSVC toolchain (not a container
-# guess at it) and attaches them to a GitHub Release, next to the source
-# zip/tarball GitHub already generates automatically for every tag.
+#
+# Builds both flavors of KATO with a *static MinGW-w64* toolchain -
+# specifically because the known-good compile/KATO.exe already in this repo
+# was built that way, and this codebase has been observed to behave
+# differently when built with MSVC (cl.exe) instead - the Tasks tab
+# dropdowns break under MSVC. So CI intentionally matches the toolchain
+# that's actually been verified working, rather than "whatever's available."
+#
+# Attaches both exes to a GitHub Release, next to the source zip/tarball
+# GitHub already generates automatically for every tag.
 on:
   push:
     tags:
@@ -13,6 +20,12 @@ on:
 permissions:
   contents: write
 
+env:
+  # Exact link line from the README's "Building it yourself" section -
+  # keep these two in sync if you ever change one.
+  MINGW_FLAGS: -std=c++17 -DUNICODE -D_UNICODE -O2 -static -static-libgcc -static-libstdc++ -mwindows
+  MINGW_LIBS: -lcrypt32 -lcomctl32 -lgdi32 -luser32 -lshell32 -ladvapi32 -lpsapi -lpdh -lwbemuuid -lole32 -loleaut32 -ltaskschd -liphlpapi -lws2_32 -ldwmapi -lwlanapi -luxtheme -ldxgi
+
 jobs:
   build:
     runs-on: windows-latest
@@ -20,16 +33,21 @@ jobs:
       - name: Check out repo
         uses: actions/checkout@v4
 
-      - name: Set up MSVC developer environment
-        uses: ilammy/msvc-dev-cmd@v1
+      - name: Set up static MinGW-w64 (x86_64)
+        uses: egor-tensin/setup-mingw@v2
+        with:
+          platform: x64
+          static: 1
 
       - name: Build clean release (source/)
         working-directory: source
-        run: cl /nologo /EHsc /std:c++17 /DUNICODE /D_UNICODE /Fe:KATO.exe main.cpp
+        shell: bash
+        run: g++ ${{ env.MINGW_FLAGS }} -o KATO.exe main.cpp ${{ env.MINGW_LIBS }}
 
       - name: Build debug/logging build (test/)
         working-directory: test
-        run: cl /nologo /EHsc /std:c++17 /DUNICODE /D_UNICODE /Fe:KATO-debug.exe main.cpp
+        shell: bash
+        run: g++ ${{ env.MINGW_FLAGS }} -o KATO-debug.exe main.cpp ${{ env.MINGW_LIBS }}
 
       - name: Stage release assets
         run: |

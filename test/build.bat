@@ -1,4 +1,9 @@
 @echo off
+REM NOTE: this builds with MSVC (cl.exe). The Tasks tab dropdowns are
+REM known to break on MSVC-built binaries - see README, "Known issues".
+REM The verified-working compile/KATO.exe was built with static MinGW-w64
+REM (g++) instead - see "Building it yourself" in the README for that
+REM command if you want a build that actually works correctly.
 setlocal
 
 set "VS_ROOT=C:\Program Files\Microsoft Visual Studio\18\Community"
