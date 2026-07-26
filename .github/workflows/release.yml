@@ -2,12 +2,19 @@ name: Build and release
 
 # Runs whenever you push a tag like "v1.0" or "v1.1-beta".
 #
-# Builds both flavors of KATO with a *static MinGW-w64* toolchain -
-# specifically because the known-good compile/KATO.exe already in this repo
-# was built that way, and this codebase has been observed to behave
-# differently when built with MSVC (cl.exe) instead - the Tasks tab
+# Builds both flavors of KATO with a *static MinGW-w64* toolchain, via
+# MSYS2 - specifically because the known-good compile/KATO.exe already in
+# this repo was built that way, and this codebase has been observed to
+# behave differently when built with MSVC (cl.exe) instead - the Tasks tab
 # dropdowns break under MSVC. So CI intentionally matches the toolchain
 # that's actually been verified working, rather than "whatever's available."
+#
+# Uses MSYS2 (not the "mingw" Chocolatey package / setup-mingw actions) to
+# install the compiler - those pull a prebuilt archive whose internal layout
+# has broken chocolatey's own install script in the past (missing
+# libpthread.dll.a for some releases). MSYS2 is the toolchain most C++
+# Windows projects use in CI for exactly this reason: it's a real package
+# manager (pacman), not a single fragile downloaded archive.
 #
 # Attaches both exes to a GitHub Release, next to the source zip/tarball
 # GitHub already generates automatically for every tag.
@@ -29,32 +36,34 @@ env:
 jobs:
   build:
     runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
     steps:
       - name: Check out repo
         uses: actions/checkout@v4
 
-      - name: Set up static MinGW-w64 (x86_64)
-        uses: egor-tensin/setup-mingw@v2
+      - name: Set up MSYS2 with MinGW-w64 toolchain (x86_64)
+        uses: msys2/setup-msys2@v2
         with:
-          platform: x64
-          static: 1
+          msystem: MINGW64
+          update: true
+          install: mingw-w64-x86_64-gcc
 
       - name: Build clean release (source/)
         working-directory: source
-        shell: bash
         run: g++ ${{ env.MINGW_FLAGS }} -o KATO.exe main.cpp ${{ env.MINGW_LIBS }}
 
       - name: Build debug/logging build (test/)
         working-directory: test
-        shell: bash
         run: g++ ${{ env.MINGW_FLAGS }} -o KATO-debug.exe main.cpp ${{ env.MINGW_LIBS }}
 
       - name: Stage release assets
+        shell: pwsh
         run: |
           mkdir dist
           copy source\KATO.exe dist\KATO.exe
           copy test\KATO-debug.exe dist\KATO-debug.exe
-        shell: cmd
 
       - name: Publish release
         uses: softprops/action-gh-release@v2
