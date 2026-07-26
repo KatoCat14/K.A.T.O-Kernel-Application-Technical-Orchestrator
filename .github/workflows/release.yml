@@ -1,0 +1,49 @@
+name: Build and release
+
+# Runs whenever you push a tag like "v1.0" or "v1.1-beta".
+# Builds both flavors of KATO with the real MSVC toolchain (not a container
+# guess at it) and attaches them to a GitHub Release, next to the source
+# zip/tarball GitHub already generates automatically for every tag.
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Check out repo
+        uses: actions/checkout@v4
+
+      - name: Set up MSVC developer environment
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Build clean release (source/)
+        working-directory: source
+        run: cl /nologo /EHsc /std:c++17 /DUNICODE /D_UNICODE /Fe:KATO.exe main.cpp
+
+      - name: Build debug/logging build (test/)
+        working-directory: test
+        run: cl /nologo /EHsc /std:c++17 /DUNICODE /D_UNICODE /Fe:KATO-debug.exe main.cpp
+
+      - name: Stage release assets
+        run: |
+          mkdir dist
+          copy source\KATO.exe dist\KATO.exe
+          copy test\KATO-debug.exe dist\KATO-debug.exe
+        shell: cmd
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/KATO.exe
+            dist/KATO-debug.exe
+          fail_on_unmatched_files: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
