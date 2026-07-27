@@ -1872,27 +1872,41 @@ try {
       Write-Host 'Downloading ytdlp-interface GUI (release .7z)...' -ForegroundColor Cyan
       Invoke-WebRequest $guiUrl -OutFile $gui7z -UseBasicParsing
 
-      # Locate or download 7-Zip standalone
+      # Locate or install the full, official 64-bit 7-Zip
       $7zExe = $null
       $commonPaths = @(
           'C:\Program Files\7-Zip\7z.exe',
-          'C:\Program Files (x86)\7-Zip\7z.exe',
-          (Join-Path $env:TEMP '7zr.exe')
+          'C:\Program Files (x86)\7-Zip\7z.exe'
       )
       foreach ($p in $commonPaths) { if (Test-Path $p) { $7zExe = $p; break } }
 
       if (-not $7zExe) {
-          # www.7-zip.org/a/7za.exe never actually existed as a standalone download -
-          # 7za.exe only ships bundled inside the versioned '-extra.7z' archive.
-          # 7-Zip's own releases moved to GitHub; 7zr.exe (a smaller standalone
-          # extractor that still handles the standard 7z/LZMA2 format) IS published
-          # there as its own file, and /releases/latest/download/ always resolves
-          # to whatever the current version is, so this link doesn't go stale.
-          Write-Host '7-Zip not found – downloading 7zr.exe (standalone) to TEMP...' -ForegroundColor Yellow
-          $7zrUrl = 'https://github.com/ip7z/7zip/releases/latest/download/7zr.exe'
-          $7zrOut = Join-Path $env:TEMP '7zr.exe'
-          Invoke-WebRequest $7zrUrl -OutFile $7zrOut -UseBasicParsing
-          $7zExe = $7zrOut
+          # Pull the current-version link straight off 7-zip.org's own download
+          # page instead of hardcoding a version number - the installer filename
+          # changes every 7-Zip release (e.g. 7z2602-x64.exe), so a hardcoded link
+          # would go stale the same way the old 7za.exe link did. The top '...-x64.exe'
+          # entry on that page is always the current, standard 64-bit installer.
+          Write-Host '7-Zip not found – fetching the official 64-bit installer link...' -ForegroundColor Yellow
+          $page = Invoke-WebRequest 'https://www.7-zip.org/download.html' -UseBasicParsing
+          $link = $page.Links | Where-Object { $_.href -match 'x64\.exe$' } | Select-Object -First 1
+          if (-not $link) { throw 'Could not find the 7-Zip 64-bit installer link on 7-zip.org.' }
+          $7zUrl = $link.href
+          if ($7zUrl -notmatch '^https?://') { $7zUrl = 'https://www.7-zip.org/' + $7zUrl.TrimStart('/') }
+
+          $7zInstaller = Join-Path $env:TEMP '7zip-installer.exe'
+          Write-Host "Downloading 7-Zip from: $7zUrl" -ForegroundColor Cyan
+          Invoke-WebRequest $7zUrl -OutFile $7zInstaller -UseBasicParsing
+
+          # This install step needs Administrator (writes to Program Files), so it's
+          # elevated on its own rather than forcing the whole yt-dlp/FFmpeg/GUI
+          # install to always run as admin - a UAC prompt only appears here, and
+          # only the first time, on a machine that doesn't already have 7-Zip.
+          Write-Host 'Installing 7-Zip silently (a UAC prompt may appear)...' -ForegroundColor Cyan
+          Start-Process -FilePath $7zInstaller -ArgumentList '/S' -Verb RunAs -Wait
+          Remove-Item $7zInstaller -Force -ErrorAction SilentlyContinue
+
+          foreach ($p in $commonPaths) { if (Test-Path $p) { $7zExe = $p; break } }
+          if (-not $7zExe) { throw '7-Zip installer ran but 7z.exe was not found afterward.' }
       }
 
       Write-Host 'Extracting GUI to:' -ForegroundColor Cyan

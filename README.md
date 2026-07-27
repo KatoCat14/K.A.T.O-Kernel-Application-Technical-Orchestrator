@@ -178,7 +178,7 @@ so there's nothing hidden about what this program reaches out to:
 | Windows Activation | Runs a well-known public activation script | `get.activated.win` |
 | Win11 Debloat (Chris Titus) | Runs Chris Titus Tech's public debloat script | `christitus.com/win` |
 | Win11 Advanced Debloat (Raphire) | Runs Raphire's public debloat script | `debloat.raphi.re` |
-| Install yt-dlp + FFmpeg + GUI | Downloads yt-dlp, FFmpeg, and a GUI front-end, adds a desktop shortcut | `github.com/yt-dlp/yt-dlp` (releases) · `github.com/BtbN/FFmpeg-Builds` (releases) · `github.com/ErrorFlynn/ytdlp-interface` (a pinned release, v2.19.1) · `github.com/ip7z/7zip` (for the `7zr.exe` extractor, only if 7-Zip isn't already installed) |
+| Install yt-dlp + FFmpeg + GUI | Downloads yt-dlp, FFmpeg, and a GUI front-end, adds a desktop shortcut | `github.com/yt-dlp/yt-dlp` (releases) · `github.com/BtbN/FFmpeg-Builds` (releases) · `github.com/ErrorFlynn/ytdlp-interface` (a pinned release, v2.19.1) · `7-zip.org` / `github.com/ip7z/7zip` (official 64-bit 7-Zip installer, only downloaded and silently installed if 7-Zip isn't already on the machine — this one step will prompt for admin/UAC even though the rest of this button doesn't need it) |
 | Update yt-dlp | Runs `yt-dlp.exe -U` (yt-dlp's own built-in updater) | Whatever yt-dlp's updater itself contacts (GitHub, same as above) |
 | Uninstall yt-dlp | Deletes the folders/shortcut created above | — (no network) |
 | Install MPV (64-bit portable) | Downloads a portable MPV build, adds a desktop shortcut | `github.com/zhongfly/mpv-winbuild` (a pinned release build) |
@@ -199,6 +199,7 @@ vendor/GitHub download for the exact tool the button names.
 | yt-dlp + FFmpeg | `%LOCALAPPDATA%\ytdlp-interface\` (`yt-dlp.exe`, `ffmpeg.exe`) | `C:\Users\<you>\AppData\Local\ytdlp-interface\` |
 | yt-dlp GUI | `%LOCALAPPDATA%\ytdlp-interface-gui\`, desktop shortcut `yt-dlp GUI.lnk` | `C:\Users\<you>\AppData\Local\ytdlp-interface-gui\` · `C:\Users\<you>\Desktop\yt-dlp GUI.lnk` |
 | MPV | `%LOCALAPPDATA%\mpv\`, desktop shortcut `MPV.lnk` | `C:\Users\<you>\AppData\Local\mpv\` · `C:\Users\<you>\Desktop\MPV.lnk` |
+| 7-Zip (only if not already installed, needed to extract the GUI's `.7z`) | Official installer's default location, system-wide | `C:\Program Files\7-Zip\` |
 | Node.js | Wherever the official Node MSI installs it (default: `Program Files\nodejs\`), system-wide | `C:\Program Files\nodejs\` |
 | Python | Wherever the official Python installer puts it with `InstallAllUsers=1` (default: `Program Files\PythonXY\`), system-wide, added to PATH | `C:\Program Files\Python3XX\` (exact folder name depends on the version fetched at install time) |
 | Temporary downloads (installers, archives) | `%TEMP%`, cleaned up automatically after each install where the script does it, otherwise caught by "Clean Temp Files" after 7 days | `C:\Users\<you>\AppData\Local\Temp\` |
