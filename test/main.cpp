@@ -1501,7 +1501,7 @@ static void CreateTabPanels(HWND parent, RECT tabContent) {
     LVCOLUMNW col = { LVCF_TEXT | LVCF_WIDTH | LVCF_SUBITEM }; struct { const wchar_t* hdr; int w; } cols[] = { {L"Process Name (grouped)", 260}, {L"Instances", 70}, {L"Mem (MB)", 110}, {L"CPU%", 80}, {L"Priority", 90} };
     for (int i = 0; i < 5; i++) { col.iSubItem = i; col.pszText = (LPWSTR)cols[i].hdr; col.cx = cols[i].w; SendMessage(g_listview, LVM_INSERTCOLUMNW, i, (LPARAM)&col); }
 
-    struct SetupBtn { const wchar_t* l; int id; }; SetupBtn sbns[] = { {L"Windows Activation", 4001}, {L"Win11 Debloat (Chris Titus)", 4002}, {L"Win11 Advanced Debloat (Raphire)", 4003}, {L"Install yt-dlp + FFmpeg + GUI", 4004}, {L"Install MPV (64-bit portable)", 4011}, {L"Uninstall MPV (portable)", 4012}, {L"Uninstall yt-dlp", 4005}, {L"Update yt-dlp", 4006}, {L"Install Node.js (winget)", 4007}, {L"Install Python (winget)", 4008}, {L"Clean Temp Files (>7 days)", 4009}, {L"View Session Report", 4010} };
+    struct SetupBtn { const wchar_t* l; int id; }; SetupBtn sbns[] = { {L"Windows Activation", 4001}, {L"Win11 Debloat (Chris Titus)", 4002}, {L"Win11 Advanced Debloat (Raphire)", 4003}, {L"Install yt-dlp + FFmpeg + GUI", 4004}, {L"Install MPV (64-bit portable)", 4011}, {L"Uninstall MPV (portable)", 4012}, {L"Uninstall yt-dlp", 4005}, {L"Update yt-dlp", 4006}, {L"Install Node.js (direct download)", 4007}, {L"Install Python (direct download)", 4008}, {L"Clean Temp Files (>7 days)", 4009}, {L"View Session Report", 4010} };
     int sy = 20; for (auto& b : sbns) { CreateWindowExW(0, L"BUTTON", b.l, WS_CHILD | WS_VISIBLE | BS_OWNERDRAW, 20, sy, w - 40, 36, g_panels[TAB_SETUP], (HMENU)(size_t)b.id, GetModuleHandleW(nullptr), nullptr); sy += 42; }
     ShowWindow(g_panels[TAB_DASHBOARD], SW_SHOW);
 }
@@ -1889,16 +1889,22 @@ try {
       $commonPaths = @(
           'C:\Program Files\7-Zip\7z.exe',
           'C:\Program Files (x86)\7-Zip\7z.exe',
-          (Join-Path $env:TEMP '7za.exe')
+          (Join-Path $env:TEMP '7zr.exe')
       )
       foreach ($p in $commonPaths) { if (Test-Path $p) { $7zExe = $p; break } }
 
       if (-not $7zExe) {
-          Write-Host '7-Zip not found – downloading 7za.exe (standalone) to TEMP...' -ForegroundColor Yellow
-          $7zaUrl = 'https://www.7-zip.org/a/7za.exe'
-          $7zaOut = Join-Path $env:TEMP '7za.exe'
-          Invoke-WebRequest $7zaUrl -OutFile $7zaOut -UseBasicParsing
-          $7zExe = $7zaOut
+          # www.7-zip.org/a/7za.exe never actually existed as a standalone download -
+          # 7za.exe only ships bundled inside the versioned '-extra.7z' archive.
+          # 7-Zip's own releases moved to GitHub; 7zr.exe (a smaller standalone
+          # extractor that still handles the standard 7z/LZMA2 format) IS published
+          # there as its own file, and /releases/latest/download/ always resolves
+          # to whatever the current version is, so this link doesn't go stale.
+          Write-Host '7-Zip not found – downloading 7zr.exe (standalone) to TEMP...' -ForegroundColor Yellow
+          $7zrUrl = 'https://github.com/ip7z/7zip/releases/latest/download/7zr.exe'
+          $7zrOut = Join-Path $env:TEMP '7zr.exe'
+          Invoke-WebRequest $7zrUrl -OutFile $7zrOut -UseBasicParsing
+          $7zExe = $7zrOut
       }
 
       Write-Host 'Extracting GUI to:' -ForegroundColor Cyan
