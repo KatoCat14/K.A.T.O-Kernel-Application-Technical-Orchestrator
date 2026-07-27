@@ -6,11 +6,30 @@
 [![License: PolyForm Noncommercial 1.0.0](https://img.shields.io/badge/License-PolyForm--Noncommercial--1.0.0-blue.svg)](./LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Windows-0078D6.svg)](#running-the-compiled-version)
 
-**K.A.T.O** is a comprehensive, open-source system monitoring and automation suite
-for Windows, written in C++. It combines a real-time performance dashboard with a
-toolbox for system administration, debloating, and software deployment — a
-single-file, dependency-free program built directly on Win32 + WMI + PDH
-(no .NET, no Electron, no third-party DLLs).
+**K.A.T.O** is a Windows desktop tool written in C++ (Win32 API directly, no
+.NET/Electron/frameworks). It does two things:
+
+1. **Basic system diagnostics** — shows you what hardware and software state
+   a Windows install is actually in: CPU/GPU/RAM/storage/network specs and
+   live usage, BIOS/Secure Boot/TPM status, driver versions, monitor refresh
+   rate, and so on.
+2. **Automation for setting a fresh Windows install up** — a set of one-click
+   scripts for the stuff people commonly do after a reinstall: activating
+   Windows, removing Windows bloatware, and installing a handful of specific
+   tools.
+
+It was originally built for a fairly specific use case: **reinstalling
+Windows on a gaming PC and getting it back to a usable state quickly** — so
+several of the diagnostic fields exist specifically to answer "is this PC
+actually set up right for gaming" (refresh rate the monitor is actually
+running at, GPU driver version, whether Secure Boot/TPM are on, VRAM,
+resolution) rather than being a general enterprise system-info tool.
+
+It is **not** a general-purpose system optimizer or "PC cleaner" — it doesn't
+tweak registry settings, doesn't claim to boost FPS, and the one thing it
+does modify (temp file cleanup) is limited and described exactly below. What
+it downloads and runs is also spelled out in full further down — nothing
+happens silently.
 
 ## Downloads
 
@@ -39,7 +58,11 @@ rather build it yourself than grab a release:
 - [Downloads](#downloads)
 - [Which version should I use?](#which-version-should-i-use)
 - [Running the compiled version](#running-the-compiled-version)
-- [What actually needs to ship with the exe](#what-actually-needs-to-ship-with-the-exe)
+- [Everything it actually does, tab by tab](#everything-it-actually-does-tab-by-tab)
+- [How the Tasks tab works](#how-the-tasks-tab-works)
+- [How the Setup tab works, and everywhere it downloads from](#how-the-setup-tab-works-and-everywhere-it-downloads-from)
+- [Where things get installed on disk](#where-things-get-installed-on-disk)
+- [Recommended usage](#recommended-usage)
 - [Building it yourself](#building-it-yourself)
 - [Known issues / the honest part](#known-issues--the-honest-part)
 - [What's working well](#whats-working-well)
@@ -79,40 +102,150 @@ A few things worth knowing:
   to work, try running as admin first.
 - **Windows only**, obviously — it's built directly on Win32/WMI/PDH.
 - No .NET runtime, no Visual C++ Redistributable, no other installs needed —
-  see the next section for why.
+  it's a single statically-linked binary (see [Building it yourself](#building-it-yourself)
+  for the exact link flags).
 
-## What actually needs to ship with the exe
+## Everything it actually does, tab by tab
 
-You mentioned getting `main.exe`, `main.exe.manifest`, and `main.obj` out of a
-Visual Studio build — here's what each one actually is:
+**Dashboard** — CPU/GPU/RAM usage graphs covering the last 90 seconds, updated
+every 100ms. Summary cards for CPU, GPU, Memory, Storage, Network, System.
+Current download/upload speed and active connection type.
 
-- **`main.exe`** — the actual program. This is the only file you *need*.
-- **`main.exe.manifest`** — tells Windows to use the modern themed version of
-  the common controls (list views, buttons, etc.) instead of the flat
-  Windows-2000-style ones. If you build with MSVC the way `build.bat` does
-  (plain `cl.exe`, no `/MANIFEST:EMBED`), the linker writes this out as a
-  side-by-side file, and the exe expects to find it next to itself at
-  startup. Delete it and the app still runs, it'll just look dated.
-  **The `compile/KATO.exe` in this repo doesn't have this problem** — the
-  manifest is embedded directly into the binary as a resource, so there's
-  nothing extra to ship.
-- **`main.obj`** — the intermediate compiled object file from the *first*
-  compilation step, before linking. You never need this to run the program.
-  It's a build artifact, not a program dependency — safe to delete, and it's
-  `.gitignore`'d in this repo so it never gets committed. (It's also the
-  single biggest file in the original zip, at ~2.6 MB, for something that
-  does nothing once `main.exe` exists.)
+**CPU** — processor name, physical/logical core count, clock speed, socket
+type, L2/L3 cache size, vendor, live usage %, temperature where ACPI exposes
+it (not all systems report this).
 
-So: to hand someone a working copy, `main.exe` alone is enough if it was built
-with an embedded manifest (like `compile/KATO.exe`); if it was built with
-plain `cl.exe` like `build.bat` does, ship `main.exe` + `main.exe.manifest`
-together and never `main.obj`.
+**GPU** — name, vendor, dedicated VRAM, driver version and driver date,
+current resolution and refresh rate, live utilization and temperature where
+WMI/ACPI exposes it. Full temperature/utilization on NVIDIA/AMD cards would
+need NVAPI/ADL, which this doesn't use — only what's available through
+standard Windows APIs.
 
-Also — since it's a single statically-compiled Win32 program, there's no
-separate runtime to install (no VC++ Redistributable, no .NET). If you build
-it yourself with MSVC's defaults instead of the static MinGW build in this
-repo, you may need the VC++ Redistributable on machines that don't already
-have it, since `build.bat` doesn't pass a static-runtime flag.
+**Memory** — total/used/free RAM, and per-slot DIMM details (capacity, speed,
+type, manufacturer, slot) where the motherboard/BIOS reports them via WMI.
+
+**Storage** — physical disks (model, interface, media type, size) and logical
+volumes (drive letter, filesystem, free/used/total space), plus a SMART
+health summary where the drive and Windows privileges allow it.
+
+**Tasks** — groups running processes by executable name (e.g. all `chrome.exe`
+instances collapse into one row), expandable to see individual PIDs, with
+right-click kill/suspend/resume/priority/CPU-limit and a name/path filter.
+**This tab is genuinely unfinished** — see
+[Known issues](#known-issues--the-honest-part) and
+[How the Tasks tab works](#how-the-tasks-tab-works) below before relying on it,
+especially the right-click behavior.
+
+**Network** — adapters with MAC/IP, type (Ethernet/WiFi), operational status,
+and a WiFi password viewer (needs Administrator, since Windows only exposes
+saved WiFi keys to elevated processes).
+
+**System Info** — OS build number, motherboard make/model, BIOS version and
+date, Secure Boot / TPM 2.0 / Safe Boot status, connected monitor name and
+its actual refresh rate, Windows activation status.
+
+**Setup** — the automation buttons. Full breakdown of what each one does and
+where it downloads from is in the next two sections, since this is the part
+worth being careful with.
+
+## How the Tasks tab works
+
+Every refresh cycle, it takes a fresh snapshot of running processes and
+groups them by executable name — 30 `chrome.exe` processes become one row
+with a combined CPU/memory total. Clicking a group's expand arrow shows the
+individual PIDs underneath it.
+
+The known problem: the list is a flat Win32 listview mixing group rows and
+expanded child rows together, but right-click actions and row coloring both
+assume "position in the list" lines up with "index in the internal group
+array." That's only true when nothing *above* the row you clicked is
+expanded. Expand a group further up the list, and everything below it shifts
+down — so a right-click Kill/Suspend/Priority action can end up targeting a
+different process group than the one you actually clicked. Full detail is in
+[Known issues](#known-issues--the-honest-part). Until that's fixed, treat
+right-click actions as unreliable once more than one group is expanded at
+once.
+
+## How the Setup tab works, and everywhere it downloads from
+
+Each button runs a Windows batch/PowerShell command directly — nothing is
+bundled inside the exe, and nothing runs without you clicking the button
+first. Below is exactly what each one does and every external URL involved,
+so there's nothing hidden about what this program reaches out to:
+
+| Button | What it does | Downloads from |
+|---|---|---|
+| Windows Activation | Runs a well-known public activation script | `get.activated.win` |
+| Win11 Debloat (Chris Titus) | Runs Chris Titus Tech's public debloat script | `christitus.com/win` |
+| Win11 Advanced Debloat (Raphire) | Runs Raphire's public debloat script | `debloat.raphi.re` |
+| Install yt-dlp + FFmpeg + GUI | Downloads yt-dlp, FFmpeg, and a GUI front-end, adds a desktop shortcut | `github.com/yt-dlp/yt-dlp` (releases) · `github.com/BtbN/FFmpeg-Builds` (releases) · `github.com/ErrorFlynn/ytdlp-interface` (a pinned release, v2.19.1) · `github.com/ip7z/7zip` (for the `7zr.exe` extractor, only if 7-Zip isn't already installed) |
+| Update yt-dlp | Runs `yt-dlp.exe -U` (yt-dlp's own built-in updater) | Whatever yt-dlp's updater itself contacts (GitHub, same as above) |
+| Uninstall yt-dlp | Deletes the folders/shortcut created above | — (no network) |
+| Install MPV (64-bit portable) | Downloads a portable MPV build, adds a desktop shortcut | `github.com/zhongfly/mpv-winbuild` (a pinned release build) |
+| Uninstall MPV (portable) | Deletes the MPV folder created above | — (no network) |
+| Install Node.js (direct download) | Skips if Node is already on PATH; otherwise downloads and silently installs the current LTS | `nodejs.org` (official installer) |
+| Install Python (direct download) | Skips if a real (non-Microsoft-Store-stub) Python is already installed; otherwise scrapes the official downloads page for the current version link, then downloads and silently installs it for all users | `python.org` (official downloads page + installer) |
+| Clean Temp Files (>7 days) | Deletes files (not folders) older than 7 days from your own `%TEMP%` folder only | — (no network, local disk only) |
+| View Session Report | Shows the per-app CPU/GPU/RAM/temperature breakdown this session's background monitor has collected | — (no network) |
+
+Nothing here phones home to anything the buttons don't say — every network
+call above is either a well-known public script, or an official
+vendor/GitHub download for the exact tool the button names.
+
+## Where things get installed on disk
+
+| Tool | Install location (env var form) | Full path, spelled out |
+|---|---|---|
+| yt-dlp + FFmpeg | `%LOCALAPPDATA%\ytdlp-interface\` (`yt-dlp.exe`, `ffmpeg.exe`) | `C:\Users\<you>\AppData\Local\ytdlp-interface\` |
+| yt-dlp GUI | `%LOCALAPPDATA%\ytdlp-interface-gui\`, desktop shortcut `yt-dlp GUI.lnk` | `C:\Users\<you>\AppData\Local\ytdlp-interface-gui\` · `C:\Users\<you>\Desktop\yt-dlp GUI.lnk` |
+| MPV | `%LOCALAPPDATA%\mpv\`, desktop shortcut `MPV.lnk` | `C:\Users\<you>\AppData\Local\mpv\` · `C:\Users\<you>\Desktop\MPV.lnk` |
+| Node.js | Wherever the official Node MSI installs it (default: `Program Files\nodejs\`), system-wide | `C:\Program Files\nodejs\` |
+| Python | Wherever the official Python installer puts it with `InstallAllUsers=1` (default: `Program Files\PythonXY\`), system-wide, added to PATH | `C:\Program Files\Python3XX\` (exact folder name depends on the version fetched at install time) |
+| Temporary downloads (installers, archives) | `%TEMP%`, cleaned up automatically after each install where the script does it, otherwise caught by "Clean Temp Files" after 7 days | `C:\Users\<you>\AppData\Local\Temp\` |
+
+`<you>` is your Windows username. `%LOCALAPPDATA%` and `%TEMP%` both resolve
+under `C:\Users\<you>\AppData\...` — you can paste either the env var or the
+full path into File Explorer's address bar and land in the same place.
+
+## Recommended usage
+
+These are the author's own personal recommendations, not requirements — the
+program doesn't enforce any of this, it's just how it was designed to be used.
+
+**Tasks tab:** use the filter/search box at the top instead of manually
+expanding groups. Since the known right-click bug (see
+[How the Tasks tab works](#how-the-tasks-tab-works)) only happens when a
+group *above* the one you're clicking is expanded, typing a process name into
+the filter narrows the list down enough that you're rarely clicking a row
+with anything expanded above it — it's a workaround, not a fix, but it avoids
+the problem in practice for day-to-day use.
+
+Setting a CPU priority or CPU/memory limit on a process is really only worth
+doing for games or other performance-demanding software you're actively
+trying to give more headroom to — leave everything else on its default
+priority.
+
+**Setup tab, recommended order for a fresh Windows install:**
+
+1. **Windows Activation** first.
+2. **Win11 Advanced Debloat (Raphire)**, left on its default settings — this
+   is the author's primary debloat pass.
+3. **Win11 Debloat (Chris Titus)** afterward, as a supplementary pass on top
+   of Raphire's.
+
+That's a personal preference on ordering/tooling, not a claim that this
+combination is objectively "best" — both are independent, well-known public
+scripts, and either can be run on its own.
+
+**MPV** ships with no custom skin/theme — deliberately left at its default,
+bare-bones appearance. Skinning is a personal preference thing, so it wasn't
+baked in; if you want a themed look, MPV skins/configs can be found and
+dropped in separately (search "mpv config" / "mpv skin").
+
+**yt-dlp GUI** — the [ytdlp-interface](https://github.com/ErrorFlynn/ytdlp-interface)
+front-end is bundled mainly because it's the one the author is familiar with,
+not a claim that it's the best or only option out there. If you already use a
+different yt-dlp GUI, there's no need to switch.
 
 ## Building it yourself
 
